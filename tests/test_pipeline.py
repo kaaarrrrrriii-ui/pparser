@@ -108,12 +108,40 @@ class StoreTest(unittest.TestCase):
         migrated = Store(self.store.path)
         self.assertEqual(migrated.companies()[0]["data"]["websites"], ["http://xn--e1afmkfd.xn--p1ai/"])
 
+    def test_startup_requeues_previous_messenger_websites_once(self):
+        record = company(site="")
+        record.update(websites=["https://max.ru/clinic", "https://t.me/clinic"], website_status="Present")
+        company_id = self.store.ingest(record)
+        previous = self.store.companies()[0]
+        self.store.synced(company_id, previous["revision"], "crm-1")
+
+        updated = Store(self.store.path).companies(pending=True)[0]
+        self.assertEqual(updated["revision"], previous["revision"] + 1)
+        self.assertEqual(updated["data"]["websites"], [])
+        self.assertEqual(updated["data"]["website_status"], "NotListed")
+        self.assertEqual(updated["data"]["social"], ["https://max.ru/clinic", "https://t.me/clinic"])
+        self.assertEqual(Store(self.store.path).companies()[0]["revision"], updated["revision"])
+
 
 class NormalizeTest(unittest.TestCase):
     def test_social_is_not_a_company_website(self):
         item = company(site="https://vk.com/clinic")
         self.assertEqual(item["website_status"], "NotListed")
         self.assertEqual(item["social"], ["https://vk.com/clinic"])
+
+    def test_messenger_domains_are_contacts_from_both_map_sources(self):
+        for source in ("yandex", "2gis"):
+            for url in ("max.ru/clinic", "https://my.max.ru./clinic", "https://www.telegram.org/clinic",
+                        "https://t.me/clinic"):
+                with self.subTest(source=source, url=url):
+                    item = company(source=source, site=url)
+                    self.assertEqual(item["website_status"], "NotListed")
+                    self.assertEqual(item["websites"], [])
+                    self.assertEqual(item["social"], [website(url)])
+
+        item = company(websites=["https://max.ru/clinic", "https://clinic-max.ru/"])
+        self.assertEqual(item["website_status"], "Present")
+        self.assertEqual(item["websites"], ["https://clinic-max.ru/"])
 
     def test_tracking_parameters_removed_but_business_query_kept(self):
         self.assertEqual(website("clinic.ru/?branch=12&utm_source=maps&yclid=1"), "https://clinic.ru/?branch=12")
@@ -288,6 +316,24 @@ class ApiIntegrationTest(unittest.TestCase):
         self.assertEqual(remote["assignedUserId"], "manager-1")
         self.assertTrue(remote["phoneNumberData"][0]["optOut"])
         self.assertEqual(remote["emailAddressData"][0]["emailAddress"], "hello@clinic.ru")
+
+    def test_sync_moves_previous_messenger_website_and_keeps_real_site(self):
+        self.store.ingest(company(site=""))
+        row = self.store.companies()[0]
+        self.client.upsert(row)
+        remote = self.server.records["1"]
+        remote.update(website="https://telegram.org/clinic", cWebsiteStatus="Present",
+                      cSocialLinks="https://vk.com/clinic", status="In Process")
+        self.client.upsert(row)
+        self.assertEqual(remote["website"], "")
+        self.assertEqual(remote["cWebsiteStatus"], "NotListed")
+        self.assertEqual(remote["status"], "In Process")
+        self.assertEqual(remote["cSocialLinks"].splitlines(), ["https://vk.com/clinic", "https://telegram.org/clinic"])
+
+        remote["website"] = "https://clinic.ru/"
+        self.client.upsert(row)
+        self.assertEqual(remote["website"], "https://clinic.ru/")
+        self.assertEqual(remote["cWebsiteStatus"], "Present")
 
     def test_server_commits_but_loses_ack_next_sync_does_not_create_duplicate(self):
         self.store.ingest(company())

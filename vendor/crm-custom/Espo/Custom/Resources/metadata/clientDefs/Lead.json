@@ -6,11 +6,13 @@
     "list": "custom:views/lead-list"
   },
   "recordViews": {
+    "list": "custom:views/sortable-record-list",
     "detail": "custom:views/lead-detail",
     "edit": "custom:views/lead-edit"
   },
   "duplicateDisabled": true,
   "mergeDisabled": true,
+  "filterList": [],
   "boolFilterList": [],
   "detailActionList": [],
   "massActionList": [

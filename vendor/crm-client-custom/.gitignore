@@ -1,5 +1,9 @@
 *
 !.gitignore
 !modules
+!css/
+!css/zenko.css
+!img/
+!img/zenko-mark.png
 !src/
 !src/**

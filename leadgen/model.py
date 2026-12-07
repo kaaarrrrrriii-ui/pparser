@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode
 
-SOCIAL_HOSTS = {"vk.com", "vk.ru", "t.me", "telegram.me", "wa.me", "whatsapp.com",
+SOCIAL_HOSTS = {"vk.com", "vk.ru", "max.ru", "t.me", "telegram.me", "telegram.org", "wa.me", "whatsapp.com",
                 "instagram.com", "facebook.com", "ok.ru", "youtube.com", "youtu.be",
                 "viber.com", "twitter.com", "x.com", "2gis.ru", "yandex.ru"}
 
@@ -60,12 +60,23 @@ def website(value):
 
 
 def is_social(url):
-    host = (urlsplit(url).hostname or "").lower().removeprefix("www.")
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
     return any(host == item or host.endswith("." + item) for item in SOCIAL_HOSTS)
 
 
 def values(value):
     return value if isinstance(value, list) else str(value or "").split(";")
+
+
+def website_fields(websites, social):
+    sites = set()
+    contacts = {url for item in values(social) if (url := website(item))}
+    for item in values(websites):
+        url = website(item)
+        if url:
+            (contacts if is_social(url) else sites).add(url)
+    return {"websites": sorted(sites), "social": sorted(contacts),
+            "website_status": "Present" if sites else "NotListed"}
 
 
 def normalize(record):
@@ -74,10 +85,6 @@ def normalize(record):
     name = text(record.get("name"))
     if source not in ("yandex", "2gis") or not source_id or not name:
         raise ValueError("Нужны source (yandex/2gis), source_id и название компании")
-    urls = [website(x) for x in values(record.get("websites", record.get("site")))]
-    social = [website(x) for x in values(record.get("social"))]
-    social += [u for u in urls if u and is_social(u)]
-    sites = sorted({u for u in urls if u and not is_social(u)})
     emails = sorted({text(x).lower() for x in values(record.get("emails", record.get("email")))
                      if re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", text(x))})
     return {
@@ -86,8 +93,7 @@ def normalize(record):
         "name": name, "city": text(record.get("city")), "address": text(record.get("address")),
         "category": text(record.get("category")),
         "phones": sorted({p for x in values(record.get("phones", record.get("phone"))) if (p := phone(x))}),
-        "emails": emails, "websites": sites, "social": sorted({u for u in social if u}),
-        "website_status": "Present" if sites else "NotListed",
+        "emails": emails, **website_fields(record.get("websites", record.get("site")), record.get("social")),
         "gis_created_at": text(record.get("gis_created_at")),
         "rating": record.get("rating"), "reviews": record.get("reviews"),
     }

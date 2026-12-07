@@ -1,0 +1,102 @@
+body {
+    --zenko-blue: #328df0;
+    --zenko-action: #1b65bd;
+    --zenko-action-hover: #1756a2;
+    --zenko-action-active: #144986;
+    --zenko-link: #185ba7;
+    --zenko-selected: #e7f2ff;
+    --zenko-selected-border: #8db4de;
+
+    --body-bg: #f5f7fa;
+    --text-color: #111827;
+    --text-muted-color: #596777;
+    --navbar-bg: #fff;
+    --navbar-inverse-bg: #fff;
+    --navbar-link-color: #435166;
+    --navbar-inverse-link-color: var(--text-color);
+    --navbar-link-hover-bg: var(--zenko-selected);
+    --navbar-inverse-link-hover-bg: var(--zenko-selected);
+    --navbar-link-active-bg: var(--zenko-selected);
+    --navbar-inverse-link-active-bg: var(--zenko-selected);
+    --brand-primary: var(--zenko-action);
+    --btn-primary-bg: var(--zenko-action);
+    --btn-primary-border: var(--zenko-action);
+    --btn-primary-hover-bg: var(--zenko-action-hover);
+    --btn-primary-hover-border: var(--zenko-action-hover);
+    --btn-primary-active-bg: var(--zenko-action-active);
+    --btn-primary-active-border: var(--zenko-action-active);
+    --link-color: var(--zenko-link);
+    --link-hover-color: var(--zenko-link);
+    --link-record-hover-color: var(--zenko-link);
+    --input-border-focus: var(--zenko-blue);
+    --input-border-focus-rgba: rgba(50, 141, 240, .45);
+    --dropdown-link-active-bg: var(--zenko-selected);
+}
+
+body[data-is-dark="true"] {
+    --zenko-link: #81bcff;
+    --zenko-selected: #162d47;
+    --zenko-selected-border: #426d99;
+    --zenko-surface: #161d27;
+
+    color-scheme: dark;
+    --body-bg: #0c1118;
+    --text-color: #eef3fb;
+    --text-muted-color: #a7b3c4;
+    --navbar-bg: #111824;
+    --navbar-inverse-bg: var(--navbar-bg);
+    --navbar-link-color: #bdc9db;
+    --panel-bg: var(--zenko-surface);
+    --panel-default-bg: var(--zenko-surface);
+    --table-bg: var(--zenko-surface);
+    --table-bg-accent: #192330;
+    --modal-content-bg: var(--zenko-surface);
+    --dropdown-bg: var(--zenko-surface);
+    --dropdown-link-hover-bg: #202c3c;
+    --input-bg: #0f1723;
+    --input-color: var(--text-color);
+    --input-border: #536176;
+}
+
+#navbar .navbar-brand.zenko-brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    color: var(--zenko-link);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+#navbar .navbar-brand .zenko-mark {
+    width: 30px;
+    max-height: 30px;
+    height: auto;
+    flex-shrink: 0;
+}
+
+#navbar .zenko-theme-control {
+    display: flex;
+    align-items: center;
+}
+
+#navbar .zenko-theme-toggle {
+    min-width: 36px;
+    min-height: 32px;
+    color: var(--zenko-link);
+}
+
+.lead-status-tabs .btn.active {
+    color: var(--zenko-link);
+    background-color: var(--zenko-selected);
+    border-color: var(--zenko-selected-border);
+}
+
+.list > table th.field-header-cell:has(> .column-sort.open) {
+    overflow: visible;
+}
+
+#navbar .zenko-theme-toggle:focus-visible {
+    outline: 2px solid var(--zenko-blue);
+    outline-offset: -2px;
+}

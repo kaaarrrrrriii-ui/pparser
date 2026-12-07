@@ -12,9 +12,9 @@
 <form id="collect">
 <label>Источник<select name="source"><option value="yandex">Яндекс.Карты</option><option value="2gis">2ГИС</option></select></label>
 <label>Город<input name="city" placeholder="Москва" required maxlength="150"><span class="muted small" id="cityHint">Название города</span></label>
-<label>Что искать<input name="query" placeholder="Стоматологии" required maxlength="200"></label>
+<label>Что искать<input name="query" placeholder="Стоматологии" maxlength="200"></label>
 <label>Лимит компаний<input name="limit" type="number" value="100" min="1" max="10000" required></label>
-<label class="wide">Ссылка поиска (необязательно)<input name="url" type="url" placeholder="https://…"></label>
+<label class="wide">Ссылка поиска (необязательно)<input name="url" type="url" placeholder="https://…" aria-describedby="searchUrlHint"><span class="muted small" id="searchUrlHint">Вставьте HTTPS-ссылку на результаты поиска в выбранных картах или заполните «Что искать». По ссылке Яндекс.Карт сбор идёт в одной области.</span></label>
 <label>Пауза, секунд<input name="delay" type="number" value="2" min="1" max="120" required></label>
 <label>Обход Яндекса<select name="grid"><option value="true">Сетка по городу</option><option value="false">Одна область</option></select></label>
 <div class="actions wide"><button class="primary" type="submit">Собрать и отправить в CRM</button></div>

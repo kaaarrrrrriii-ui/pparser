@@ -1,6 +1,9 @@
 {
   "defaultSidePanelDisabled": true,
   "boolFilterList": [],
+  "recordViews": {
+    "list": "custom:views/sortable-record-list"
+  },
   "sidePanels": {
     "detail": [],
     "edit": []

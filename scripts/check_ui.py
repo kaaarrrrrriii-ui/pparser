@@ -2,8 +2,80 @@
 import os
 import uuid
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+
+
+def check_status_tabs_and_sorting(page, base, prefix, fixtures):
+    statuses = {
+        "New": "Новый", "Assigned": "Назначен", "In Process": "В работе",
+        "Converted": "Успешно", "Recycled": "Позже", "Dead": "Отказ",
+    }
+    ids_by_status = {status: set() for status in statuses}
+    for status, reviews in [(status, 2) for status in statuses] + [("New", 10)]:
+        name = f"{prefix} {status} {reviews}"
+        response = page.request.post(base + "/api/v1/Lead", data={
+            "accountName": name, "lastName": name,
+            "status": status, "cYandexReviews": reviews,
+        })
+        assert response.ok, f"Could not create fixture for {status}: {response.status}"
+        lead_id = response.json()["id"]
+        fixtures.append(lead_id)
+        ids_by_status[status].add(lead_id)
+
+    tabs = page.locator(".lead-status-tabs")
+    rows = page.locator(".list-container tr.list-row:visible")
+    expect(tabs.get_by_role("button")).to_have_count(7, timeout=30000)
+    page.locator("input.text-filter").fill(prefix)
+    page.locator("input.text-filter").press("Enter")
+    expect(tabs.get_by_text("Все (7)", exact=True)).to_be_visible()
+    for status, label in [*statuses.items(), ("", "Все")]:
+        expected = ids_by_status[status] if status else set(fixtures)
+        button = tabs.get_by_text(f"{label} ({len(expected)})", exact=True)
+        button.click()
+        expect(button).to_have_attribute("aria-pressed", "true")
+        expect(rows).to_have_count(len(expected))
+        assert {row.get_attribute("data-id") for row in rows.all()} == expected, label
+
+    tabs.get_by_text("Новый (2)", exact=True).click()
+    expect(rows).to_have_count(2)
+    headers = page.locator("th:has(.column-sort)")
+    expect(headers).to_have_count(10)
+    for index in range(headers.count()):
+        header = headers.nth(index)
+        field = header.get_attribute("data-name")
+        for label, direction, order in (("По возрастанию", "ascending", "asc"), ("По убыванию", "descending", "desc")):
+            header.locator("button").click()
+            option = header.get_by_text(label, exact=True)
+            expect(option).to_be_visible()
+            with page.expect_response(lambda r: "/api/v1/Lead?" in r.url and
+                                      parse_qs(urlsplit(r.url).query).get("orderBy") == [field] and
+                                      parse_qs(urlsplit(r.url).query).get("order") == [order]) as sorted_list:
+                option.click()
+            assert sorted_list.value.ok
+            expect(header).to_have_attribute("aria-sort", direction)
+            assert {row.get_attribute("data-id") for row in rows.all()} == ids_by_status["New"]
+            if field == "cYandexReviews":
+                expected_reviews = ["2", "10"] if order == "asc" else ["10", "2"]
+                expect(rows.locator(".cell[data-name=cYandexReviews]")).to_have_text(expected_reviews)
+
+    moved_id = next(iter(ids_by_status["New"]))
+    moved_row = page.locator(f"tr[data-id='{moved_id}']")
+    moved_row.locator("a.link").click()
+    page.get_by_role("button", name="Редактировать", exact=True).click()
+    status_field = page.locator(".field[data-name=status]")
+    status_field.locator(".selectize-input").click()
+    status_field.locator(".selectize-dropdown .option[data-value=Recycled]").click()
+    page.get_by_role("button", name="Сохранить", exact=True).click()
+    expect(status_field).to_have_text("Позже")
+    page.get_by_role("heading").get_by_role("link", name="Лиды", exact=True).click()
+    expect(tabs.get_by_role("button", name="Новый")).to_have_attribute("aria-pressed", "true")
+    expect(rows.filter(has_text=prefix)).to_have_count(1)
+    expect(moved_row).to_have_count(0)
+    tabs.get_by_role("button", name="Позже").click()
+    expect(moved_row).to_be_visible()
+    tabs.get_by_role("button", name="Все").click()
 
 
 def main():
@@ -12,6 +84,7 @@ def main():
     artifacts = Path(os.environ.get("LEADGEN_DATA", "./var")) / "test-artifacts"
     artifacts.mkdir(parents=True, exist_ok=True)
     lead_id = None
+    status_fixtures = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         context = browser.new_context(viewport={"width": 1440, "height": 1000})
@@ -23,13 +96,7 @@ def main():
             expect(page.locator("#login")).to_have_count(0, timeout=30000)
             expect(page.locator('a[data-action="create"]')).to_be_visible(timeout=30000)
             expect(page.locator('#navbar .menu-container')).to_have_count(0)
-            expect(page.locator('.lead-status-tabs button')).to_have_count(6, timeout=30000)
-            in_progress = page.locator('.lead-status-tabs button').filter(has_text="В работе")
-            in_progress.click()
-            expect(in_progress).to_have_class("btn btn-default active")
-            all_statuses = page.locator('.lead-status-tabs button').filter(has_text="Все")
-            all_statuses.click()
-            expect(all_statuses).to_have_class("btn btn-default active")
+            check_status_tabs_and_sorting(page, base, "StatusFixture" + uuid.uuid4().hex[:12], status_fixtures)
             page.screenshot(path=str(artifacts / "crm-leads.png"), full_page=True)
             page.locator('a[data-action="create"]').click()
             page.locator('input[data-name="accountName"]').fill(name)
@@ -71,7 +138,7 @@ def main():
             finally:
                 other_context.close()
             assert not errors, "Browser JavaScript errors: " + "; ".join(errors)
-            print("Browser check passed: no login/profile/assignment, creation, notes, reload, new browser session.")
+            print("Browser check passed: exact status tabs, column sorting, creation, notes, reload, new session.")
             print("Screenshots: " + str(artifacts))
         except Exception:
             if page.locator("#login").count() == 0:
@@ -79,6 +146,9 @@ def main():
             print("Browser JavaScript errors:", errors)
             raise
         finally:
+            for fixture_id in status_fixtures:
+                response = context.request.delete(base + "/api/v1/Lead/" + fixture_id)
+                assert response.ok, f"Fixture cleanup returned HTTP {response.status}"
             if lead_id:
                 response = context.request.delete(base + "/api/v1/Lead/" + lead_id)
                 assert response.ok, f"UI test cleanup returned HTTP {response.status}"

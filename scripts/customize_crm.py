@@ -43,8 +43,10 @@ def main():
         "controller": "controllers/record",
         "nameAttribute": "accountName",
         "views": {"detail": "views/detail", "list": "custom:views/lead-list"},
-        "recordViews": {"detail": "custom:views/lead-detail", "edit": "custom:views/lead-edit"},
+        "recordViews": {"list": "custom:views/sortable-record-list",
+                        "detail": "custom:views/lead-detail", "edit": "custom:views/lead-edit"},
         "duplicateDisabled": True, "mergeDisabled": True,
+        "filterList": [],
         "boolFilterList": [],
         "detailActionList": [],
         "massActionList": ["remove", "massUpdate", "export"],
@@ -83,6 +85,7 @@ def main():
     write("metadata/entityDefs/Task.json", {"fields": {**ownership_fields,
           "collaborators": {"layoutAvailabilityList": []}}})
     write("metadata/clientDefs/Task.json", {"defaultSidePanelDisabled": True, "boolFilterList": [],
+                                           "recordViews": {"list": "custom:views/sortable-record-list"},
                                            "sidePanels": {"detail": [], "edit": []}})
     write("metadata/clientDefs/User.json", {"recordViews": {"detail": "custom:views/user-detail"}})
     write("metadata/scopes/Task.json", {"stream": False})
@@ -102,6 +105,8 @@ def main():
     write("metadata/clientDefs/App.json", {"loginView": "custom:views/local-workspace",
                                           "navbarView": "custom:views/local-navbar"})
     write("metadata/clientDefs/Home.json", {"controller": "custom:controllers/local-home"})
+    write("metadata/app/client.json", {"cssList": ["client/custom/css/zenko.css"],
+                                       "favicon": "client/custom/img/zenko-mark.png"})
     write("metadata/app/api.json", {"globalMiddlewareClassNameList": [
         "Espo\\Custom\\Classes\\Api\\LocalWorkspace"]})
     write("metadata/app/clientNavbar.json", {"items": {"notificationBadge": {"disabled": True},

@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .model import branch_key, website
+from .model import branch_key, website, website_fields
 
 
 def now():
@@ -43,13 +43,13 @@ class Store:
                     PRIMARY KEY(job_id,source,source_id)
                 );
             """)
-            # Canonicalize legacy URLs and backfill per-source metrics.
+            # Reclassify legacy links and backfill per-source metrics in one transaction.
+            db.execute("BEGIN IMMEDIATE")
             for observation in db.execute("SELECT source,source_id,data FROM observations").fetchall():
                 record = json.loads(observation["data"])
                 previous_record = record.copy()
                 record["source_url"] = website(record.get("source_url"))
-                for key in ("websites", "social"):
-                    record[key] = sorted({value for item in record.get(key, []) if (value := website(item))})
+                record.update(website_fields(record.get("websites"), record.get("social")))
                 if record != previous_record:
                     db.execute("UPDATE observations SET data=? WHERE source=? AND source_id=?",
                                (json.dumps(record, ensure_ascii=False), observation["source"], observation["source_id"]))
@@ -63,16 +63,10 @@ class Store:
                            for row in observations}
                 data = json.loads(company["data"])
                 previous_payload = json.dumps(data, ensure_ascii=False, sort_keys=True)
-                data["sources"] = [{"source": row["source"], "id": row["source_id"],
-                                    "url": website(record.get("source_url"))}
-                                   for row in db.execute(
-                                       "SELECT source,source_id,data FROM observations WHERE company_id=? "
-                                       "ORDER BY seen_at,source,source_id", (company["id"],))
-                                   for record in [json.loads(row["data"])]]
-                data["websites"] = sorted({value for row in observations
-                                           for item in row.get("websites", []) if (value := website(item))})
-                data["social"] = sorted({value for row in observations
-                                         for item in row.get("social", []) if (value := website(item))})
+                data["sources"] = [{"source": row["source"], "id": row["source_id"], "url": row["source_url"]}
+                                   for row in observations]
+                for key in ("websites", "social"):
+                    data[key] = sorted({url for row in observations for url in row[key]})
                 data["website_status"] = "Present" if data["websites"] else "NotListed"
                 data["source_metrics"] = metrics
                 payload = json.dumps(data, ensure_ascii=False, sort_keys=True)

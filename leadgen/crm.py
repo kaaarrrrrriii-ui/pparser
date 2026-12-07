@@ -7,6 +7,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from .model import is_social, website
+
 
 class EspoHttpError(RuntimeError):
     def __init__(self, status, method):
@@ -58,10 +60,16 @@ class EspoClient:
             if existing.get("cLeadgenId") != row["id"]:
                 raise RuntimeError("В EspoCRM изменился cLeadgenId найденного лида. Импорт остановлен.")
         data = row["data"]
+        existing_fields = existing or {}
+        current_website = website(existing_fields.get("website"))
+        messenger_website = is_social(current_website)
+        social = dict.fromkeys((existing_fields.get("cSocialLinks") or "").splitlines() + data["social"])
+        if messenger_website:
+            social[current_website] = None
         payload = {
             "cLeadgenId": row["id"], "cWebsiteStatus": data["website_status"],
             "cMapSources": json.dumps(data["sources"], ensure_ascii=False),
-            "cSocialLinks": "\n".join(data["social"]), "cCategory": data["category"][:255],
+            "cSocialLinks": "\n".join(social), "cCategory": data["category"][:255],
             "cYandexUrl": next((s["url"] for s in data["sources"] if s["source"] == "yandex"), ""),
             "cGisUrl": next((s["url"] for s in data["sources"] if s["source"] == "2gis"), ""),
         }
@@ -78,10 +86,12 @@ class EspoClient:
         if data.get("gis_created_at"):
             payload["cGisCreatedAt"] = data["gis_created_at"]
         # Protect manager changes and workflow: only fill missing ordinary fields.
-        for key, value in {"website": next(iter(data["websites"]), ""), "addressStreet": data["address"],
-                           "addressCity": data["city"]}.items():
-            if value and not (existing or {}).get(key):
+        for key, value in {"addressStreet": data["address"], "addressCity": data["city"]}.items():
+            if value and not existing_fields.get(key):
                 payload[key] = value
+        collected_website = next(iter(data["websites"]), "")
+        if messenger_website or (collected_website and not existing_fields.get("website")):
+            payload["website"] = collected_website
         for key, values, attr, extra in (("phoneNumberData", data["phones"], "phoneNumber", {"type": "Office"}),
                                          ("emailAddressData", data["emails"], "emailAddress", {})):
             current = list((existing or {}).get(key) or [])
@@ -92,7 +102,7 @@ class EspoClient:
                     known.add(value.lower())
             if current:
                 payload[key] = current
-        if (existing or {}).get("website"):
+        if current_website and not messenger_website:
             payload["cWebsiteStatus"] = "Present"
         return self.request("PUT" if existing else "POST",
                             "Lead/" + existing["id"] if existing else "Lead", payload)["id"]

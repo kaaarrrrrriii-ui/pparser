@@ -26,7 +26,7 @@ class LeadgenSetup implements Command
         }
         $panelUrl = getenv('LEADGEN_PUBLIC_URL') ?: 'http://localhost:8090';
         $this->configWriter->setMultiple([
-            'applicationName' => 'Лиды · EspoCRM',
+            'applicationName' => 'zenko crm',
             'language' => 'ru_RU',
             'tabList' => ['Lead', 'Task', (object) [
                 'type' => 'url', 'text' => 'Сбор компаний', 'url' => $panelUrl,
