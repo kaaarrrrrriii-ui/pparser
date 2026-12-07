@@ -43,7 +43,7 @@ def main():
         "controller": "controllers/record",
         "nameAttribute": "accountName",
         "views": {"detail": "views/detail", "list": "custom:views/lead-list"},
-        "recordViews": {"list": "custom:views/sortable-record-list",
+        "recordViews": {"list": "custom:views/filterable-lead-list",
                         "detail": "custom:views/lead-detail", "edit": "custom:views/lead-edit"},
         "duplicateDisabled": True, "mergeDisabled": True,
         "filterList": [],

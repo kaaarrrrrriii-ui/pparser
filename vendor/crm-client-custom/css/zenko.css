@@ -96,6 +96,64 @@ body[data-is-dark="true"] {
     overflow: visible;
 }
 
+.column-filter-toggle {
+    width: 100%;
+    padding: 0;
+    text-align: inherit;
+    white-space: normal;
+}
+
+.column-filter-toggle[data-filtered="true"] {
+    color: var(--zenko-link);
+    background: var(--zenko-selected);
+    box-shadow: inset 0 -2px var(--zenko-link);
+}
+
+.column-filter-menu {
+    position: fixed;
+    inset: auto;
+    visibility: hidden;
+    width: min(250px, calc(100vw - 12px));
+    max-height: calc(100vh - 12px);
+    overflow: auto;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid var(--dropdown-border);
+    border-radius: var(--dropdown-border-radius);
+    background: var(--dropdown-bg);
+    color: var(--dropdown-link-color);
+    box-shadow: var(--dropdown-box-shadow);
+}
+
+.column-filter-menu:popover-open {
+    display: grid;
+    gap: 8px;
+}
+
+.column-filter-menu[data-positioned] {
+    visibility: visible;
+}
+
+.column-filter-menu [hidden] {
+    display: none;
+}
+
+.column-filter-actions, .lead-column-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.lead-column-filters:not(:empty) {
+    margin-bottom: 8px;
+}
+
+.lead-column-filters .btn {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 #navbar .zenko-theme-toggle:focus-visible {
     outline: 2px solid var(--zenko-blue);
     outline-offset: -2px;

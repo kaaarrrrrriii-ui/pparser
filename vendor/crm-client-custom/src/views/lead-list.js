@@ -3,17 +3,29 @@ define('custom:views/lead-list', ['views/list'], function (ListView) {
         setup() {
             super.setup();
             this.statuses = ['', ...this.getMetadata().get('entityDefs.Lead.fields.status.options')];
+            this.columnFilters = this.getStorage().get('state', 'leadColumnFilters') || {};
             const savedStatus = this.getStorage().get('state', 'leadStatus');
             this.setStatus(this.statuses.includes(savedStatus) ? savedStatus : '');
             this.listenTo(this.collection, 'sync', () => this.updateStatusCounts());
             this.listenTo(this.collection, 'change:status', (model, status, options) => {
-                if (options?.sync && this.element?.isConnected) this.reloadStatusList();
+                if (options?.sync && this.element?.isConnected) this.reloadLeadList();
             });
         }
 
         isActualForReuse() {
             // Editing a lead can change which tab contains it while the list is closed.
             return false;
+        }
+
+        applyStoredSorting() {
+            this.collection.resetOrderToDefault();
+        }
+
+        prepareRecordViewOptions(options) {
+            options.getColumnFilter = field => field === 'status'
+                ? (this.status ? {value: this.status} : null)
+                : this.columnFilters[field];
+            options.setColumnFilter = (field, filter) => this.setColumnFilter(field, filter);
         }
 
         setupSearchManager() {
@@ -41,27 +53,71 @@ define('custom:views/lead-list', ['views/list'], function (ListView) {
                 button.className = 'btn btn-default';
                 button.textContent = status ? this.getLanguage().translateOption(status, 'status', 'Lead') : 'Все';
                 button.dataset.label = button.textContent;
-                button.onclick = () => {
-                    this.setStatus(status);
-                    this.getStorage().set('state', 'leadStatus', status);
-                    this.updateStatusButtons();
-                    this.reloadStatusList();
-                };
+                button.onclick = () => this.selectStatus(status);
                 bar.append(button);
                 return [status, button];
             }));
             host.before(bar);
+            this.columnFilterBar = document.createElement('div');
+            this.columnFilterBar.className = 'lead-column-filters';
+            this.columnFilterBar.setAttribute('role', 'group');
+            this.columnFilterBar.setAttribute('aria-label', 'Активные фильтры столбцов');
+            host.after(this.columnFilterBar);
             this.updateStatusButtons();
+            this.renderColumnFilters();
             if (this.collection.isFetched) this.updateStatusCounts();
         }
 
         setStatus(status) {
             this.status = status;
             this.statusCondition = status ? {type: 'equals', attribute: 'status', value: status} : null;
-            this.collection.whereAdditional = this.statusCondition ? [this.statusCondition] : [];
+            this.updateWhere();
         }
 
-        reloadStatusList() {
+        selectStatus(status) {
+            this.setStatus(status);
+            this.getStorage().set('state', 'leadStatus', status);
+            this.updateStatusButtons();
+            this.reloadLeadList();
+        }
+
+        updateWhere() {
+            this.collection.whereAdditional = Object.values(this.columnFilters).map(filter => filter.condition);
+            if (this.statusCondition) this.collection.whereAdditional.push(this.statusCondition);
+        }
+
+        setColumnFilter(field, filter) {
+            if (field === 'status') {
+                this.selectStatus(filter?.value || '');
+                return;
+            }
+            if (filter) this.columnFilters[field] = filter;
+            else delete this.columnFilters[field];
+            this.getStorage().set('state', 'leadColumnFilters', this.columnFilters);
+            this.updateWhere();
+            this.renderColumnFilters();
+            this.reloadLeadList();
+        }
+
+        renderColumnFilters() {
+            this.columnFilterBar.replaceChildren();
+            for (const [field, filter] of Object.entries(this.columnFilters)) {
+                const label = this.translate(field, 'fields', 'Lead');
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'btn btn-default btn-sm';
+                button.textContent = `${label} · ${filter.label} ×`;
+                button.setAttribute('aria-label', `Снять фильтр «${label} · ${filter.label}»`);
+                button.onclick = () => {
+                    this.setColumnFilter(field, null);
+                    (this.columnFilterBar.querySelector('button') || this.element.querySelector('.text-filter'))
+                        ?.focus({preventScroll: true});
+                };
+                this.columnFilterBar.append(button);
+            }
+        }
+
+        reloadLeadList() {
             this.collection.abortLastFetch();
             this.collection.offset = 0;
             const recordView = this.getRecordView();

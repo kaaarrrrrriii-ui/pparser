@@ -6,7 +6,7 @@
     "list": "custom:views/lead-list"
   },
   "recordViews": {
-    "list": "custom:views/sortable-record-list",
+    "list": "custom:views/filterable-lead-list",
     "detail": "custom:views/lead-detail",
     "edit": "custom:views/lead-edit"
   },

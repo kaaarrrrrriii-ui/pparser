@@ -2,12 +2,11 @@
 import os
 import uuid
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 
-def check_status_tabs_and_sorting(page, base, prefix, fixtures):
+def check_status_tabs_and_filters(page, base, prefix, fixtures):
     statuses = {
         "New": "Новый", "Assigned": "Назначен", "In Process": "В работе",
         "Converted": "Успешно", "Recycled": "Позже", "Dead": "Отказ",
@@ -15,14 +14,21 @@ def check_status_tabs_and_sorting(page, base, prefix, fixtures):
     ids_by_status = {status: set() for status in statuses}
     for status, reviews in [(status, 2) for status in statuses] + [("New", 10)]:
         name = f"{prefix} {status} {reviews}"
+        details = {
+            "phoneNumber": "+79990007654", "emailAddress": "filter@example.invalid",
+            "website": "https://filter.example.invalid/", "cWebsiteStatus": "Present",
+            "cYandexRating": 4.8, "cGisRating": 4.3, "cGisReviews": 31,
+        } if reviews == 10 else {}
         response = page.request.post(base + "/api/v1/Lead", data={
             "accountName": name, "lastName": name,
-            "status": status, "cYandexReviews": reviews,
+            "status": status, "cYandexReviews": reviews, **details,
         })
         assert response.ok, f"Could not create fixture for {status}: {response.status}"
         lead_id = response.json()["id"]
         fixtures.append(lead_id)
         ids_by_status[status].add(lead_id)
+        if reviews == 10:
+            matching_id = lead_id
 
     tabs = page.locator(".lead-status-tabs")
     rows = page.locator(".list-container tr.list-row:visible")
@@ -38,29 +44,45 @@ def check_status_tabs_and_sorting(page, base, prefix, fixtures):
         expect(rows).to_have_count(len(expected))
         assert {row.get_attribute("data-id") for row in rows.all()} == expected, label
 
-    tabs.get_by_text("Новый (2)", exact=True).click()
+    expect(page.locator(".column-filter-toggle")).to_have_count(10)
+    apply_column_filter(page, "status", value="In Process")
+    expect(tabs.get_by_role("button", name="В работе")).to_have_attribute("aria-pressed", "true")
+    expect(rows).to_have_count(1)
+    expect(rows).to_have_attribute("data-id", next(iter(ids_by_status["In Process"])))
+    tabs.get_by_role("button", name="Новый").click()
     expect(rows).to_have_count(2)
-    headers = page.locator("th:has(.column-sort)")
-    expect(headers).to_have_count(10)
-    for index in range(headers.count()):
-        header = headers.nth(index)
-        field = header.get_attribute("data-name")
-        for label, direction, order in (("По возрастанию", "ascending", "asc"), ("По убыванию", "descending", "desc")):
-            header.locator("button").click()
-            option = header.get_by_text(label, exact=True)
-            expect(option).to_be_visible()
-            with page.expect_response(lambda r: "/api/v1/Lead?" in r.url and
-                                      parse_qs(urlsplit(r.url).query).get("orderBy") == [field] and
-                                      parse_qs(urlsplit(r.url).query).get("order") == [order]) as sorted_list:
-                option.click()
-            assert sorted_list.value.ok
-            expect(header).to_have_attribute("aria-sort", direction)
-            assert {row.get_attribute("data-id") for row in rows.all()} == ids_by_status["New"]
-            if field == "cYandexReviews":
-                expected_reviews = ["2", "10"] if order == "asc" else ["10", "2"]
-                expect(rows.locator(".cell[data-name=cYandexReviews]")).to_have_text(expected_reviews)
 
-    moved_id = next(iter(ids_by_status["New"]))
+    for field, operator, value in (
+        ("accountName", "contains", "New 10"),
+        ("phoneNumber", "contains", "00-76-54"),
+        ("emailAddress", "contains", "filter@"),
+        ("cWebsiteStatus", None, "Present"),
+        ("website", "contains", "filter.example"),
+        ("cYandexRating", "greaterThanOrEquals", "4.5"),
+        ("cYandexReviews", "greaterThanOrEquals", "10"),
+        ("cGisRating", "isNotNull", None),
+        ("cGisReviews", "lessThanOrEquals", "31"),
+    ):
+        apply_column_filter(page, field, value, operator)
+        expect(rows).to_have_count(1)
+        expect(rows).to_have_attribute("data-id", matching_id)
+        expect(tabs.get_by_text("Новый (1)", exact=True)).to_be_visible()
+        page.locator(".lead-column-filters button").click()
+        expect(rows).to_have_count(2)
+
+    apply_column_filter(page, "cYandexReviews", "10", "greaterThanOrEquals")
+    expect(rows).to_have_count(1)
+    apply_column_filter(page, "website", operator="isNull")
+    expect(rows).to_have_count(0)
+    expect(page.locator(".list-container .no-data")).to_be_visible()
+    active_filters = page.locator(".lead-column-filters button")
+    expect(active_filters).to_have_count(2)
+    active_filters.filter(has_text="Не заполнено").click()
+    expect(rows).to_have_attribute("data-id", matching_id)
+    active_filters.click()
+    expect(rows).to_have_count(2)
+
+    moved_id = next(iter(ids_by_status["New"] - {matching_id}))
     moved_row = page.locator(f"tr[data-id='{moved_id}']")
     moved_row.locator("a.link").click()
     page.get_by_role("button", name="Редактировать", exact=True).click()
@@ -70,12 +92,33 @@ def check_status_tabs_and_sorting(page, base, prefix, fixtures):
     page.get_by_role("button", name="Сохранить", exact=True).click()
     expect(status_field).to_have_text("Позже")
     page.get_by_role("heading").get_by_role("link", name="Лиды", exact=True).click()
-    expect(tabs.get_by_role("button", name="Новый")).to_have_attribute("aria-pressed", "true")
+    new_tab = tabs.get_by_role("button", name="Новый")
+    leave = page.get_by_role("dialog").get_by_role("button", name="Да", exact=True)
+    expect(new_tab.or_(leave)).to_be_visible()
+    if leave.is_visible():
+        leave.click()
+    expect(new_tab).to_have_attribute("aria-pressed", "true")
     expect(rows.filter(has_text=prefix)).to_have_count(1)
     expect(moved_row).to_have_count(0)
     tabs.get_by_role("button", name="Позже").click()
     expect(moved_row).to_be_visible()
     tabs.get_by_role("button", name="Все").click()
+
+
+def apply_column_filter(page, field, value=None, operator=None):
+    header = page.locator(f"th[data-name='{field}']")
+    header.locator(".column-filter-toggle").click()
+    menu = header.locator("form.column-filter-menu")
+    expect(menu).to_be_visible()
+    if operator:
+        menu.get_by_label("Условие фильтра").select_option(operator)
+    if value is not None:
+        control = menu.get_by_label("Значение фильтра")
+        if operator:
+            control.fill(value)
+        else:
+            control.select_option(value)
+    menu.get_by_role("button", name="Применить").click()
 
 
 def main():
@@ -96,7 +139,7 @@ def main():
             expect(page.locator("#login")).to_have_count(0, timeout=30000)
             expect(page.locator('a[data-action="create"]')).to_be_visible(timeout=30000)
             expect(page.locator('#navbar .menu-container')).to_have_count(0)
-            check_status_tabs_and_sorting(page, base, "StatusFixture" + uuid.uuid4().hex[:12], status_fixtures)
+            check_status_tabs_and_filters(page, base, "StatusFixture" + uuid.uuid4().hex[:12], status_fixtures)
             page.screenshot(path=str(artifacts / "crm-leads.png"), full_page=True)
             page.locator('a[data-action="create"]').click()
             page.locator('input[data-name="accountName"]').fill(name)
@@ -138,7 +181,7 @@ def main():
             finally:
                 other_context.close()
             assert not errors, "Browser JavaScript errors: " + "; ".join(errors)
-            print("Browser check passed: exact status tabs, column sorting, creation, notes, reload, new session.")
+            print("Browser check passed: exact status tabs, column filters, creation, notes, reload, new session.")
             print("Screenshots: " + str(artifacts))
         except Exception:
             if page.locator("#login").count() == 0:
